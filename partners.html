@@ -322,7 +322,7 @@ function done(){
 }
 
 /* ---------- PARTNER DASHBOARD (approved partners) ---------- */
-var PK=DEMO?"hs_portal_demo_"+DEMO:"hs_portal",P=null,TB="",OF="new",SF="all",BF="up",SH=false,simT=null,simN=0,beatT=null,hooked=false,WF="all";
+var PK=DEMO?"hs_portal_demo2_"+DEMO:"hs_portal",P=null,TB="",OF="new",SF="all",BF="up",SH=false,simT=null,simN=0,beatT=null,hooked=false,WF="all";
 var TIMES=HS.TIMES;
 var CATS=["Pain & fever","Vitamins","Stomach","Allergy","Antibiotics","Chronic care","Malaria","Other"];
 var NAMES=["Bola K.","Sam O.","Hauwa M.","Kelechi U.","Yemi T.","Dami F.","Rita N."];
@@ -661,11 +661,14 @@ function xTot(){var t=0,n=0;Object.keys(XCART).forEach(function(id){var it=RS.it
 function xIds(){return Object.keys(XCART).filter(function(id){return XCART[id]>0&&RS.item(id)})}
 function xWatch(){RS.mine(pid()).forEach(function(o){if(XS[o.id]&&XS[o.id]!==o.st)toast("Order "+o.id+": "+RS.LABEL[o.st]);XS[o.id]=o.st})}
 function xCard(o){
-  var done=o.st==="delivered",can=o.st==="cancelled";
-  return '<div class="card"><div class="r"><div><div class="t">Order '+esc(o.id)+'</div><div class="s">'+since(o.t)+' · '+o.items.length+' item'+(o.items.length>1?"s":"")+'</div></div><span class="tag'+(can?" red":done?" gr":" rx")+'">'+RS.LABEL[o.st]+'</span></div>'+
+  var done=o.st==="delivered",can=o.st==="cancelled",tot=o.inv?o.inv.total:o.total;
+  var status=can?"Cancelled":o.st==="new"?"Waiting for invoice":RS.LABEL[o.st];
+  return '<div class="card"><div class="r"><div><div class="t">Order '+esc(o.id)+'</div><div class="s">'+since(o.t)+' · '+o.items.length+' item'+(o.items.length>1?"s":"")+'</div></div><span class="tag'+(can?" red":done?" gr":" rx")+'">'+status+'</span></div>'+
    '<div class="s" style="margin-top:8px">'+o.items.map(function(i){return i.q+" × "+esc(i.n)}).join(", ")+'</div>'+
-   '<div class="r" style="margin-top:8px"><b>'+naira(o.total)+'</b><span class="s">'+(o.paid?"Paid":"Pay on delivery")+'</span></div>'+
-   (o.st==="new"?'<button class="btn out" data-a="xcan" data-i="'+o.id+'" style="margin-top:10px;color:var(--red);border-color:var(--red)">Cancel order</button>':"")+
+   '<div class="r" style="margin-top:8px"><b>'+naira(tot)+'</b><span class="s">'+(o.paid?"Paid":o.inv?"Invoice "+esc(o.inv.no):"Hosirx will confirm and send your invoice")+'</span></div>'+
+   (o.inv&&!o.paid&&!can?'<button class="btn" data-a="xpay" data-i="'+o.id+'" style="margin-top:10px">Pay invoice '+naira(o.inv.total)+'</button><div class="s" style="margin-top:6px">Your order is packed and sent once payment is received.</div>':"")+
+   (o.inv&&!can?'<button class="btn out" data-a="xinv" data-i="'+o.id+'" style="margin-top:10px">View invoice</button>':"")+
+   (o.st==="new"&&!o.deducted?'<button class="btn out" data-a="xcan" data-i="'+o.id+'" style="margin-top:10px;color:var(--red);border-color:var(--red)">Cancel order</button>':"")+
    (done&&!o.received?'<button class="btn" data-a="xrecv" data-i="'+o.id+'" style="margin-top:10px">Receive into stock</button>':"")+
    (o.received?'<div class="s" style="margin-top:8px">Added to your stock</div>':"")+'</div>';
 }
@@ -678,13 +681,17 @@ function vRs(){
   all.forEach(function(x){if(cats.indexOf(x.c)<0)cats.push(x.c)});
   if(cats.indexOf(XC)<0)XC="All";
   h+=chipsH("xc",cats.map(function(c){return [c,c]}),XC);
+  h+='<div class="s" style="margin:4px 0 12px">Stock and expiry dates are live from Hosirx. After you order, Hosirx sends an invoice. Pay it here and your order is dispatched.</div>';
   var low=xLow(),isL=function(x){return low.indexOf(x.n.toLowerCase())>-1};
   var l=all.filter(function(x){return XC==="All"||x.c===XC}).sort(function(a,b){return isL(b)-isL(a)});
   h+=l.length?lst(l.map(function(x){
-    var q=XCART[x.id]||0;
+    var q=XCART[x.id]||0,f=RS.info(x),out=f.tracked&&f.avail<=0,full=f.tracked&&q>=f.avail;
+    var stk=f.tracked?(out?'<span class="tag red">Out of stock</span>':f.avail<=10?'<span class="tag rx">Only '+f.avail+' left</span>':'<span class="tag">'+f.avail+' in stock</span>'):'<span class="tag rx">Ask Hosirx for stock</span>';
+    var exp=f.exp&&!out?'<span class="s">Expires '+RS.fmtExp(f.exp)+'</span>'+(f.short?' <span class="tag rx">Short expiry</span>':""):"";
     return '<div class="card"><div class="r"><div><div class="t">'+esc(x.n)+'</div><div class="s">'+esc(x.k)+' · '+esc(x.c)+'</div></div><b>'+naira(x.p)+'</b></div>'+
-     '<div class="r" style="margin-top:10px">'+(isL(x)?'<span class="tag rx">You are low on this</span>':'<span></span>')+
-     (q?'<div class="r" style="gap:10px"><button class="btn out sm" data-a="xq" data-i="'+x.id+':-1" aria-label="Remove one">−</button><b>'+q+'</b><button class="btn sm" data-a="xq" data-i="'+x.id+':1" aria-label="Add one">+</button></div>':'<button class="btn sm" data-a="xq" data-i="'+x.id+':1">Add</button>')+'</div></div>'
+     '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+stk+exp+(isL(x)?'<span class="tag rx">You are low on this</span>':"")+'</div>'+
+     '<div class="r" style="margin-top:10px"><span></span>'+
+     (out?'<button class="btn sm" disabled style="opacity:.5">Unavailable</button>':q?'<div class="r" style="gap:10px"><button class="btn out sm" data-a="xq" data-i="'+x.id+':-1" aria-label="Remove one">−</button><b>'+q+'</b><button class="btn sm" data-a="xq" data-i="'+x.id+':1" aria-label="Add one"'+(full?' disabled style="opacity:.5"':"")+'>+</button></div>':'<button class="btn sm" data-a="xq" data-i="'+x.id+':1">Add</button>')+'</div></div>'
   }).join("")):empty("Nothing available here right now.");
   var T=xTot();
   return h+(T.n?'<button class="btn" data-a="xrev" style="position:sticky;bottom:84px;margin-top:8px;box-shadow:0 6px 18px rgba(0,0,0,.25)">Review order · '+T.n+' item'+(T.n>1?"s":"")+' · '+naira(T.t)+'</button>':"");
@@ -780,20 +787,31 @@ function act(a,i){
   case "xv":XV=i;draw();return;
   case "xk":XK=i;XC="All";draw();return;
   case "xc":XC=i;draw();return;
-  case "xq":d=i.split(":");XCART[d[0]]=Math.max(0,(XCART[d[0]]||0)+(+d[1]));draw();return;
+  case "xq":{d=i.split(":");var it0=RS.item(d[0]),f0=it0?RS.info(it0):null,nq=Math.max(0,(XCART[d[0]]||0)+(+d[1]));
+    if(f0&&f0.tracked&&nq>f0.avail){toast("Only "+f0.avail+" available");nq=f0.avail}
+    XCART[d[0]]=nq;draw();return}
   case "xrev":{var ids=xIds();if(!ids.length)return;var T=xTot();
-    openSh('<h3 style="margin-bottom:12px">Your restock order</h3>'+ids.map(function(id){var it=RS.item(id);return '<div class="r" style="padding:6px 0"><span>'+XCART[id]+' × '+esc(it.n)+'</span><b>'+naira(it.p*XCART[id])+'</b></div>'}).join("")+
-     '<div class="r" style="padding:10px 0;border-top:1.5px solid var(--line);margin-top:6px"><b>Total</b><b>'+naira(T.t)+'</b></div>'+
-     '<div class="s" style="margin-bottom:12px">Deliver to: '+esc((S.d.addr||"your address on file")+(S.d.city?", "+S.d.city:""))+'. Pay on delivery. Hosirx confirms your order and delivery time.</div>'+
+    openSh('<h3 style="margin-bottom:12px">Your restock order</h3>'+ids.map(function(id){var it=RS.item(id),f=RS.info(it);return '<div class="r" style="padding:6px 0"><span>'+XCART[id]+' × '+esc(it.n)+(f.exp?'<span class="s" style="display:block">Expires '+RS.fmtExp(f.exp)+(f.short?" · short expiry":"")+'</span>':"")+'</span><b>'+naira(it.p*XCART[id])+'</b></div>'}).join("")+
+     '<div class="r" style="padding:10px 0;border-top:1.5px solid var(--line);margin-top:6px"><b>Items total</b><b>'+naira(T.t)+'</b></div>'+
+     '<div class="s" style="margin-bottom:12px">Deliver to: '+esc((S.d.addr||"your address on file")+(S.d.city?", "+S.d.city:""))+'. Hosirx will confirm your order and send an invoice with the delivery fee. You pay the invoice in this app, then your order is dispatched.</div>'+
      '<div class="f"><label for="xn">Note for Hosirx (optional)</label><input id="xn" type="text" placeholder="e.g. Deliver before 4pm"></div><div class="msg" id="serr" role="alert" hidden></div>'+
      '<div class="row"><button class="btn out" data-a="x">Back</button><button class="btn" id="xgo" data-a="xplace">Place order</button></div>');return}
-  case "xplace":{var xi=xIds(),its=xi.map(function(id){var it=RS.item(id);return {id:it.id,n:it.n,k:it.k,c:it.c,p:it.p,q:XCART[id],rx:it.rx?1:0}});
+  case "xplace":{var xi=xIds(),bad="";
+    var its=xi.map(function(id){var it=RS.item(id),f=RS.info(it);if(f.tracked&&XCART[id]>f.avail)bad+=it.n+": only "+f.avail+" available. ";return {id:it.id,n:it.n,k:it.k,c:it.c,p:it.p,q:XCART[id],rx:it.rx?1:0}});
     if(!its.length)return;
+    if(bad)return serr(bad+"Reduce the quantity and try again.");
     var od={id:oid("RO"),t:Date.now(),st:"new",paid:false,received:false,note:$("#xn").value.trim(),items:its,total:its.reduce(function(a,x){return a+x.p*x.q},0),log:[{st:"new",t:Date.now()}],
-      by:{kind:S.type,id:pid(),name:S.d.name||(DEMO?(S.type==="pharm"?"HealthPlus Pharmacy":"Lagoon General Hospital"):flow().label),state:S.d.state||"",city:S.d.city||"",addr:S.d.addr||"",phone:S.d.phone||"",src:WEB?"website":"mobile app"}};
+      by:{kind:S.type,id:pid(),name:S.d.name||(DEMO?(S.type==="pharm"?"HealthPlus Pharmacy":"Lagoon General Hospital"):flow().label),state:S.d.state||"",city:S.d.city||"",addr:S.d.addr||"",phone:S.d.phone||"",email:S.d.email||"",src:WEB?"website":"mobile app"}};
     var pb=$("#xgo");if(pb){pb.disabled=true;pb.textContent="Sending…"}
-    RS.place(od,function(ok){if(!ok){if(pb){pb.disabled=false;pb.textContent="Place order"}return serr("Could not send. Check your connection and try again.")}XCART={};XV="orders";closeSh();draw();toast("Order "+od.id+" sent to Hosirx")});return}
-  case "xcan":{var xo=RS.get(i);if(!xo||xo.st!=="new")return;xo.st="cancelled";xo.log=(xo.log||[]).concat([{st:"cancelled",t:Date.now()}]);RS.update(xo);draw();toast("Order cancelled");return}
+    RS.place(od,function(ok){if(!ok){if(pb){pb.disabled=false;pb.textContent="Place order"}return serr("Could not send. Check your connection and try again.")}XCART={};XV="orders";closeSh();draw();toast("Order "+od.id+" sent. Hosirx will send your invoice")});return}
+  case "xcan":{var xo=RS.get(i);if(!xo||xo.st!=="new"||xo.deducted)return;xo.st="cancelled";xo.log=(xo.log||[]).concat([{st:"cancelled",t:Date.now()}]);RS.update(xo);draw();toast("Order cancelled");return}
+  case "xinv":{var io=RS.get(i);if(!io||!io.inv)return;window.open(URL.createObjectURL(new Blob([RS.invoiceHTML(io)],{type:"text/html"})),"_blank");return}
+  case "xpay":{var po=RS.get(i);if(!po||!po.inv||po.paid||po.st==="cancelled")return;
+    HS.pay({amount:po.inv.total,title:"Restock invoice "+po.inv.no,email:S.d.email||(po.by&&po.by.email)||""}).then(function(r){
+      if(!r)return;
+      po.paid=true;po.payRef=r.ref||"";po.payMode=r.method==="paystack"?"paystack":"online";po.paidAt=Date.now();
+      RS.update(po,function(ok){draw();toast(ok?"Payment received. Hosirx will pack your order":"Paid, but we could not record it. Quote reference "+po.payRef)})});
+    return}
   case "xrecv":{var ro=RS.get(i);if(!ro||ro.received)return;var pl=S.type==="pharm"?"stock":"supplies";
     ro.items.forEach(function(it){
       var m=(P[pl]||[]).filter(function(x){return x.n===it.n})[0],nid=(P[pl]||[]).reduce(function(a,x){return Math.max(a,x.id)},0)+1;
@@ -855,17 +873,7 @@ function simBooking(){
   var f=pick(free),m=pick(modes),b={id:oid("BK"),pat:pick(NAMES),doc:dl(f[0]),mode:m,slot:f[1],fee:P.fees[m],st:"confirmed",t:Date.now()};
   P.bookings.push(b);return b.id;
 }
-function startSim(){
-  if(!DEMO||simT)return;
-  simT=setTimeout(function tick(){
-    var ph=S.type==="pharm";
-    if(simN<3&&(!ph||P.online)){
-      var id=ph?simOrder():simBooking();
-      if(id){simN++;pLocal();toast((ph?"New order ":"New booking ")+id);refresh()}
-    }
-    if(simN<3)simT=setTimeout(tick,30000);
-  },9000);
-}
+function startSim(){} /* automatic demo orders are switched off */
 function refresh(){var ae=document.activeElement;if($("#pv")&&!SH&&!(ae&&/INPUT|SELECT/.test(ae.tagName)))draw()}
 
 function tabNav(){

@@ -54,9 +54,9 @@ function save(g,id,v,cb){
   fx(tbl(g)+"?on_conflict=id",{method:"POST",headers:H({Prefer:"resolution=merge-duplicates,return=minimal"}),body:JSON.stringify({id:id,data:v})}).then(function(r){if(!r.ok)throw 0;emit();if(cb)cb(true)}).catch(function(){if(cb)cb(false)});
 }
 function items(kind){
-  var base=(kind==="equip"?EQ:MED).map(function(x){var o=C.cat[x.id]||{},r={};for(var k in x)r[k]=x[k];if(o.p)r.p=o.p;if(o.batches)r.batches=o.batches;r.on=o.on===0?0:1;return r}),have={};
+  var base=(kind==="equip"?EQ:MED).map(function(x){var o=C.cat[x.id]||{},r={};for(var k in x)r[k]=x[k];if(o.p)r.p=o.p;if(o.batches)r.batches=o.batches;if(o.img)r.img=o.img;r.on=o.on===0?0:1;return r}),have={};
   base.forEach(function(x){have[x.id]=1});
-  Object.keys(C.cat||{}).forEach(function(id){var o=C.cat[id];if(o&&o.n&&!have[id]&&o.kind===kind)base.push({id:id,n:o.n,k:o.k||"",c:o.c||"Other",p:o.p,kind:kind,rx:o.rx?1:0,batches:o.batches,on:o.on===0?0:1})});
+  Object.keys(C.cat||{}).forEach(function(id){var o=C.cat[id];if(o&&o.n&&!have[id]&&o.kind===kind)base.push({id:id,n:o.n,k:o.k||"",c:o.c||"Other",p:o.p,kind:kind,rx:o.rx?1:0,batches:o.batches,img:o.img,on:o.on===0?0:1})});
   return base;
 }
 function saveMany(g,map,cb){
@@ -112,10 +112,45 @@ RS.invoiceHTML=function(o){
    '@media print{body{padding:0}.noprint{display:none}}</style></head><body>'+
    '<div class="top"><div><h1>INVOICE</h1><div class="m">'+e(inv.no)+'<br>Issued '+d(inv.t)+'<br>Order '+e(o.id)+'</div></div><div style="text-align:right"><b>Hosirx Supply</b><div class="m">'+e(H.address||"Lagos, Nigeria")+'<br>'+e(H.email||"support@hosirx.com")+(H.phone?'<br>'+e(H.phone):'')+'</div></div></div>'+
    '<div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><div><div class="m">BILL TO</div><b>'+e(b.name)+'</b><div class="m">'+e([b.addr,b.city,b.state].filter(Boolean).join(", "))+'<br>'+e(b.phone||"")+(b.email?'<br>'+e(b.email):'')+'</div></div>'+
-   '<div style="text-align:right"><div class="stamp '+(o.paid?"paid":"unpaid")+'">'+(o.paid?"PAID":"UNPAID")+'</div><div class="m" style="margin-top:6px">'+(o.paid?e((o.payMode==="paystack"?"Paystack":o.payMode==="manual"?"Bank transfer":"Card / online")+" · "+(o.payRef||"")+(o.paidAt?" · "+d(o.paidAt):"")):"Pay in your Hosirx dashboard to release dispatch")+'</div></div></div>'+
+   '<div style="text-align:right"><div class="stamp '+(o.paid?"paid":"unpaid")+'">'+(o.paid?"PAID":"UNPAID")+'</div><div class="m" style="margin-top:6px">'+(o.paid?e(({paystack:"Paystack",manual:"Bank transfer",bank:"Bank transfer",ussd:"USSD"}[o.payMode]||"Card / online")+" · "+(o.payRef||"")+(o.paidAt?" · "+d(o.paidAt):"")):"Pay in your Hosirx dashboard to release dispatch")+'</div></div></div>'+
    '<table><thead><tr><th>Item</th><th>Batch and expiry</th><th class="r">Qty</th><th class="r">Unit</th><th class="r">Amount</th></tr></thead><tbody>'+
    (o.items||[]).map(function(i){return '<tr><td>'+e(i.n)+'<div class="m">'+e(i.k)+'</div></td><td class="m">'+(lots(i)||"&mdash;")+'</td><td class="r">'+i.q+'</td><td class="r">'+n(i.p)+'</td><td class="r">'+n(i.p*i.q)+'</td></tr>'}).join("")+'</tbody></table>'+
    '<table style="max-width:320px;margin-left:auto"><tr class="tot"><td>Subtotal</td><td class="r">'+n(sub)+'</td></tr><tr class="tot"><td>Delivery</td><td class="r">'+(dl?n(dl):"Free")+'</td></tr><tr class="big"><td>Total</td><td class="r">'+n(inv.total||sub+dl)+'</td></tr></table>'+
    (o.note?'<p class="m">Note: '+e(o.note)+'</p>':"")+'<p class="m">Thank you for ordering from Hosirx. Questions: '+e(H.email||"support@hosirx.com")+'</p><button class="noprint" onclick="window.print()" style="padding:12px 22px;border:0;border-radius:10px;background:#0B7A55;color:#fff;font-weight:700;font-size:15px">Print or save as PDF</button></body></html>';
+};
+RS.cfg=function(){return {url:SB_URL,key:SB_KEY}};
+RS.rest=function(path,o){
+  if(!SB)return Promise.reject(new Error("Supabase is not set up in hs-restock.js"));
+  o=o||{};o.headers=H(o.headers||{});
+  return fx(SB_URL.replace(/\/$/,"")+"/rest/v1/"+path,o).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(!r.ok)throw new Error((j&&(j.message||j.error))||"Request failed ("+r.status+")");return j})});
+};
+/* ---- photos and receipts ---- */
+RS.img=function(file,maxPx,q,asBlob){return new Promise(function(res,rej){
+  if(!file||!/^image\//.test(file.type))return rej(new Error("Choose a photo (JPG or PNG)"));
+  var rd=new FileReader();rd.onerror=function(){rej(new Error("Could not read the photo"))};
+  rd.onload=function(){var im=new Image();im.onerror=function(){rej(new Error("Could not open that photo"))};
+    im.onload=function(){var sc=Math.min(1,maxPx/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));
+      var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+      if(asBlob)c.toBlob(function(b){b?res(b):rej(new Error("Could not process the photo"))},"image/jpeg",q);else res(c.toDataURL("image/jpeg",q))};
+    im.src=rd.result};
+  rd.readAsDataURL(file)})};
+function sUrl(p){return SB_URL.replace(/\/$/,"")+"/storage/v1/object/"+p}
+function sPut(bucket,path,blob){
+  return fx(sUrl(bucket+"/"+path),{method:"POST",headers:H({"Content-Type":"image/jpeg","x-upsert":"true"}),body:blob}).then(function(r){return r.text().then(function(t){
+    if(!r.ok){var j=null;try{j=JSON.parse(t)}catch(e){}throw new Error((j&&(j.message||j.error))||"Upload failed ("+r.status+")")}return path})})}
+RS.photoUrl=function(path){return sUrl("public/product-photos/"+path)};
+RS.upload=function(path,blob){if(!SB)return Promise.reject(new Error("Supabase is not set up"));return sPut("product-photos",path,blob).then(function(){return RS.photoUrl(path)})};
+/* payment receipts: stored in a private bucket; falls back to keeping the image inside the order if the bucket is missing */
+RS.saveReceipt=function(orderId,dataUrl){
+  if(!SB||!dataUrl)return Promise.resolve({inline:dataUrl||""});
+  var b=dataUrl.split(","),bin=atob(b[1]),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  var path=orderId+"-"+Date.now()+".jpg";
+  return sPut("payment-receipts",path,new Blob([u],{type:"image/jpeg"})).then(function(){return {path:path}}).catch(function(){return {inline:dataUrl}});
+};
+RS.receiptUrl=function(pay){
+  if(!pay)return Promise.resolve("");
+  if(pay.inline)return Promise.resolve(pay.inline);
+  if(!pay.path)return Promise.resolve("");
+  return fx(sUrl("authenticated/payment-receipts/"+pay.path),{method:"GET",headers:H({})}).then(function(r){if(!r.ok)throw new Error("Could not load the receipt");return r.blob()}).then(function(b){return URL.createObjectURL(b)});
 };
 })();

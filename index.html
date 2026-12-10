@@ -475,7 +475,7 @@ function renderInv(){
   $("#ppList").innerHTML=st.length?cats.map(function(c){
     return '<div class="dayh">'+esc(c)+'</div>'+by[c].map(function(d){
       var n=S.cart[d.id]||0,out=d.q<=0;
-      return '<div class="card row"><div class="ico">'+PILL+'</div>'+
+      return '<div class="card row">'+(d.img?'<img class="ico" src="'+esc(d.img)+'" alt="'+esc(d.n)+'" loading="lazy" style="object-fit:cover;padding:0">':'<div class="ico">'+PILL+'</div>')+
       '<div class="grow"><div class="t">'+esc(d.n)+'</div><div class="s">'+esc(d.k)+'</div><div style="margin-top:4px"><span class="price">'+naira(d.p)+'</span> '+(out?'<span class="tag red">Out of stock</span>':d.rx?'<span class="tag rx">Prescription</span>':'<span class="tag">No prescription</span>')+(!out&&d.q<=10?' <span class="tag rx">'+d.q+' left</span>':'')+'</div></div>'+
       (out||closed?'':n?'<div class="qty"><button data-m="'+d.id+'" aria-label="Remove one">−</button><b>'+n+'</b><button data-p="'+d.id+'" aria-label="Add one"'+(n>=d.q?' disabled':'')+'>+</button></div>':'<button class="btn sm" data-p="'+d.id+'">Add</button>')+'</div>';
     }).join("");
